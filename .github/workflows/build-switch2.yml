@@ -1,0 +1,55 @@
+name: Build Switch 2
+
+on:
+  push:
+    branches: [switch2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: devkitpro/devkita64:20260219
+    steps:
+      - name: Checkout LocalSend NX
+        uses: actions/checkout@v4
+
+      - name: Checkout ounce-devkit installer
+        uses: actions/checkout@v4
+        with:
+          repository: ouncebrew/ounce-devkit
+          ref: 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
+          path: .ci/ounce-devkit
+          persist-credentials: false
+
+      - name: Install Switch 2 SDK and portlibs
+        shell: bash
+        run: |
+          set -euxo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends curl ca-certificates bzip2
+          dkp-pacman -Sy --noconfirm devkitA64
+          sh .ci/ounce-devkit/install.sh
+          dkp-pacman -S --needed --noconfirm switch-freetype switch-libpng switch-libjpeg-turbo switch-bzip2 switch-zlib
+          /opt/devkitpro/devkitA64/bin/aarch64-none-elf-gcc --version
+          dkp-pacman -Q libounce
+          
+      - name: Compile LocalSend NX2
+        shell: bash
+        run: |
+          set -euxo pipefail
+          make PLATFORM=switch2 -j"$(nproc)"
+          test -s localsend-nx2.nro
+          sha256sum localsend-nx2.nro > localsend-nx2.nro.sha256
+
+      - name: Upload experimental build
+        uses: actions/upload-artifact@v4
+        with:
+          name: localsend-nx2-experimental
+          path: |
+            localsend-nx2.nro
+            localsend-nx2.nro.sha256
+          if-no-files-found: error
